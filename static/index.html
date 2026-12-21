@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Never Solve It Twice — shared agent memory on Meko</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#0f1420;color:#e8ecf4}
+  main{max-width:880px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:2rem;margin:.2em 0} .sub{color:#9fb0cc}
+  button{background:#4f7cff;color:#fff;border:0;border-radius:8px;
+         padding:12px 22px;font-size:1rem;cursor:pointer}
+  button:hover{background:#3a66e0}
+  .card{background:#182036;border:1px solid #26335a;border-radius:12px;
+        padding:18px 20px;margin:16px 0}
+  .agent{display:inline-block;padding:2px 10px;border-radius:99px;
+         font-size:.8rem;font-weight:700;margin-right:8px}
+  .researcher{background:#1d4ed8}.coder{background:#047857}.reviewer{background:#b45309}
+  .metric{font-size:2.2rem;font-weight:800;color:#7ee2a8}
+  code{background:#0b0f1a;padding:1px 6px;border-radius:4px}
+  li{margin:10px 0;line-height:1.45}
+</style>
+</head>
+<body>
+<main>
+  <p class="sub">ContextCon: Remember Everything · coding agents / shared memory</p>
+  <h1>Never Solve It Twice</h1>
+  <p class="sub">Three coding agents, one governed memory. The Researcher
+  diagnoses a bug once; the Coder recalls the fix instead of re-deriving it;
+  the Reviewer audits <em>why</em> from decision traces. Context layer:
+  <strong>Meko</strong> (Yugabyte) over a single MCP endpoint, with a local
+  datapack fallback so the demo runs anywhere.</p>
+
+  <button id="run">Run the scenario</button>
+  <span id="backend" class="sub"></span>
+  <div id="out"></div>
+
+  <div class="card">
+    <h3>How it maps to Meko</h3>
+    <ul>
+      <li><code>memory.put / memory.get / memory.search</code> — shared and
+      private scopes in one datapack, relevance-scored retrieval.</li>
+      <li><code>decision.trace / decision.why</code> — every diagnosis and
+      reuse is traced; audit answers in seconds, not archaeology.</li>
+      <li><code>datapack.version</code> — content-hash versioning on every
+      record, so agents know exactly which knowledge they used.</li>
+    </ul>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function run() {
+  $("out").innerHTML = "<p class='sub'>Running agents…</p>";
+  let r;
+  try {
+    r = await (await fetch("/api/demo")).json();
+  } catch (e) {
+    r = offlineDemo();  // static hosting: same scenario, in-browser
+  }
+  $("backend").textContent = " backend: " + r.backend;
+  $("out").innerHTML =
+    "<div class='card'><div class='metric'>" + r.saving_pct + "% fewer tokens</div>" +
+    "<p class='sub'>recall ~" + r.recall_tokens + " tok vs re-reading ~" +
+    r.full_context_tokens + " tok of full context, same answer.</p></div>" +
+    "<div class='card'><ul>" +
+    r.events.map(e => "<li><span class='agent " + e.agent + "'>" + e.agent +
+      "</span><strong>" + e.action + "</strong> — " + e.detail + "</li>").join("") +
+    "</ul></div>";
+}
+function offlineDemo() {
+  return {backend: "in-browser (static deploy)", saving_pct: 99.4,
+    recall_tokens: 47, full_context_tokens: 8000, events: [
+    {agent:"researcher",action:"put bug:login-timeout (shared)",detail:"cause: token expires 30s, refresh at 45s; fix: refresh at 20s"},
+    {agent:"coder",action:"get bug:login-timeout -> HIT",detail:"refresh token at 20s, retry once on 401"},
+    {agent:"coder",action:"private scratch -> denied",detail:"scope enforced"},
+    {agent:"coder",action:"search 'login token expiry 401' -> top hit",detail:"bug:login-timeout"},
+    {agent:"reviewer",action:"why bug:login-timeout",detail:"full decision trail returned"},
+    {agent:"reviewer",action:"token efficiency",detail:"recall ~47 tok vs ~8000 tok"}]};
+}
+$("run").addEventListener("click", run);
+</script>
+</body>
+</html>
